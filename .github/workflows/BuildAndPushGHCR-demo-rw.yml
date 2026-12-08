@@ -1,8 +1,8 @@
-name: UI Rwanda CI and GHCR Push
+name: UI Rwanda v2 CI and GHCR Push
 
 on:
   push:
-    branches: [ "demo-rw" ]
+    branches: [ "demo-rw-v2" ]
   workflow_dispatch:
 
 permissions:
@@ -11,9 +11,10 @@ permissions:
 
 env:
   IMAGE_URI: ghcr.io/${{ github.repository }}
-  # Branch-scoped incremental release tags: demo-rw-v1, demo-rw-v2, ... (one new tag per successful build)
-  VERSION_TAG_PREFIX: demo-rw-v
-  LATEST_TAG: demo-rw-latest
+  # Branch-scoped incremental release tags: demo-rw-v2-v1, demo-rw-v2-v2, ... (one new tag per successful
+  # build). demo-rw owns demo-rw-v<N> / demo-rw-latest, so the 2.x builds never replace the 1.x image.
+  VERSION_TAG_PREFIX: demo-rw-v2-v
+  LATEST_TAG: demo-rw-v2-latest
   # Country display timezone (IANA name), baked into the image. Set per country branch:
   # each country's branch carries its own value here (Rwanda = Africa/Kigali, UTC+2).
   VITE_TIMEZONE: Africa/Kigali
