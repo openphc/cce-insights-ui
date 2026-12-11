@@ -106,21 +106,21 @@ export default function Dashboard() {
           title="> 90% Compliance"
           description="Facilities with compliance rate above 90%."
           value={formatNumber(facilities?.above90 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-green-50"
         />
         <MetricCard
           title="75–90% Compliance"
           description="Facilities with compliance rate between 75% and 90%."
           value={formatNumber(facilities?.between75And90 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-amber-50"
         />
         <MetricCard
           title="< 75% Compliance"
           description="Facilities with compliance rate below 75%."
           value={formatNumber(facilities?.below75 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-red-50"
         />
       </div>
@@ -206,7 +206,7 @@ export default function Dashboard() {
 }
 
 function FacilityRow({ facility, index, variant }: {
-  facility: { facilityId: string; facilityName?: string; complianceRate: number; activeDeviations: number; totalEvents: number; totalEnrollments: number };
+  facility: { facilityId: string; facilityName?: string; complianceRate: number | null; activeDeviations: number; totalEvents: number; totalEnrollments: number };
   index: number;
   variant: 'top' | 'bottom';
 }) {

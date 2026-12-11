@@ -533,8 +533,13 @@ export interface FacilityRanking {
   rank: number;
   facilityId: string;
   facilityName?: string;
+  /** Administrative area from the facility table (county in Kenya, district in Rwanda). */
+  districtName?: string | null;
+  /** Has events or protocol steps in the period. Inactive facilities are unranked (rank 0). */
+  active: boolean;
   totalEnrollments: number;
-  complianceRate: number;
+  /** Null for an inactive facility: it has nothing to score. */
+  complianceRate: number | null;
   activeDeviations: number;
   totalEvents: number;
   outboundEvents: number;
