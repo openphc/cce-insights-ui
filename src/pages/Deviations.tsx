@@ -12,6 +12,8 @@ import { useIntelligenceSummary, useDeviationTrends, useDeviationsByAction } fro
 import { useActionOrder } from '../hooks/useProtocols';
 import { useGlobalFilters } from '../hooks/useGlobalFilters';
 import { useFacilityLookup } from '../hooks/useLookups';
+import { useIsDuplicateFacilityName } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 import { getDeviations } from '../api/deviations';
 import { formatNumber } from '../utils/formatters';
 import { formatDate } from '../utils/dates';
@@ -51,6 +53,7 @@ export default function Deviations() {
   }, [facilities.data]);
 
   const getFacilityName = (facilityId: string) => facilityNameMap.get(facilityId) || facilityId;
+  const isDuplicateName = useIsDuplicateFacilityName();
 
   const deviationList = useQuery({
     queryKey: ['deviations', 'list', { deviationType, protocolId, ...filters }],
@@ -236,7 +239,9 @@ export default function Deviations() {
                           {d.deviationType}
                         </span>
                       </td>
-                      <td className="py-2 pr-4 text-gray-600">{getFacilityName(d.facilityId)}</td>
+                      <td className="py-2 pr-4 text-gray-600">
+                        <FacilityName facilityId={d.facilityId} facilityName={getFacilityName(d.facilityId)} showId={isDuplicateName(getFacilityName(d.facilityId))} />
+                      </td>
                       <td className="py-2 pr-4 text-gray-600">{formatDate(d.occurredAt)}</td>
                       <td className="py-2 text-gray-600">{formatDate(d.detectedAt)}</td>
                     </tr>

@@ -222,9 +222,9 @@ App (QueryClientProvider + FilterProvider)
 │
 ├── /events → EventVolume
 │   ├── EventSummaryCards (total, by status)
-│   ├── EventTrendChart (stacked area by resource type)
+│   ├── EventTrendChart (stacked area by resource type — every type seen in the range)
 │   ├── ResourceTypeBarChart (bar)
-│   ├── FacilityEventTable (events per facility)
+│   ├── FacilityEventTable (events per facility, by facility name)
 │   ├── PractitionerEventTable (events per practitioner)
 │   ├── SourceSystemTable (events per source)
 │   └── ProcessingQualityChart (MATCHED/ZERO_MATCH/DUPLICATE per source)
@@ -238,7 +238,7 @@ App (QueryClientProvider + FilterProvider)
 ├── /facilities → FacilityAnalytics
 │   ├── RankingSelector (by: complianceRate, deviationCount, eventVolume)
 │   ├── FacilityRankingTable (color-coded compliance column with legend)
-│   └── Non-Compliant Hotspots section
+│   └── Non-Compliant Hotspots section (facility names, as in the ranking)
 │
 ├── /practitioners → PractitionerAnalytics
 │   ├── Practitioner table with compliance column (color-coded with legend)

@@ -3,6 +3,12 @@
 > **CCE Insights UI** — Page-by-page design reference with ASCII wireframes  
 > Each page maps to one or more Insights Service API endpoints. Compliance categories are binary: **Compliant** (`on_track`) and **Non-Compliant** (`non_compliant`).
 > Default date range: **90 days** (`VITE_DEFAULT_DATE_RANGE_DAYS`).
+>
+> **Facility names that repeat.** Wherever a facility is named (tables, lists, the patient timeline, the Compliance facility
+> dropdown), its ID is added only when another facility has the same name (case and spaces ignored): beneath the name in
+> tables and lists, in brackets in dropdowns and inline text, and after the county in the Facility Ranking and
+> Non-Compliant Hotspots (`Embu County · <ID>`; the hotspots API gives the county as `districtName`). A unique name is shown alone. Duplicates are found across the facility lookup and the rows on the
+> page (`useIsDuplicateFacilityName`, `FacilityName`).
 
 ---
 
@@ -40,7 +46,7 @@
 | `GET /v1/insights/deviations/trends` | Deviation trend sparkline |
 | `GET /v1/insights/events/trends` | Event volume trend sparkline |
 | `GET /v1/insights/lookups/protocols` | Protocol list for selectors |
-| `GET /v1/insights/lookups/facilities` | Facility list for global filter |
+| `GET /v1/insights/lookups/facilities` | Facility list (ID and name) for facility selectors |
 
 ### Wireframe
 
@@ -102,6 +108,10 @@
 | `GET /v1/insights/protocols/{id}/compliance-summary` | Protocol-level compliance metrics |
 | `GET /v1/insights/facilities/{id}/compliance-summary` | Facility-level compliance metrics |
 | `GET /v1/insights/protocols/{id}/patients` | Patient list by compliance status |
+| `GET /v1/insights/lookups/facilities` | Facility dropdown options |
+
+The **Facility** dropdown lists each facility by name, sorted by name. Names come from the facility
+table, then the facility's events, then the ID (see the service's `api-reference.md`, "Facility names").
 
 ### Wireframe
 
@@ -434,13 +444,23 @@ opened once shows only the day.
 An open group reads **In progress** rather than Pending. A group that never opened is
 **Not started**, and follows the visibility rules above like an untriggered step. The protocol's
 `x/y steps` count and its deviation count still cover every cycle, and leave groups out. When a
-group has more than one instance, the header says so: `3/3 steps · all visits`.
+group has more than one instance, the header says so: `4/5 steps · all visits`.
+
+The `x/y steps` count, on the protocol header and its card under **Protocols**, is the one the
+patient list shows: step records done out of all recorded, from `protocol-tracking`
+(`stepsCompleted`/`totalSteps`). A step done 8 times counts 8, and a step not yet started has no
+record. The compliance rate beside it is worked out from the same count. It shows once
+`protocol-tracking` has loaded.
 
 **Which visit.** Other parts of the page name the visit a step instance is in, from its `groupPath`,
 such as `Outpatient Visit #2 (Sep 6, 2026) › Clinical Consultation`:
 - Each card in **Deviations** says "In …" for a step in a group. When that visit isn't the one shown,
   **Show this visit** shows it. Otherwise the card says "shown above".
 - The **Step Details** table has a **Visit** column.
+
+**Intelligence Alerts.** The panel beside **Deviations** is kept, but no alerts are wired to it yet,
+so it always reads "No alerts found." It used to repeat every deviation with a hardcoded
+"Notification Sent" badge.
 
 Example: a patient with two visits. The first visit is done. The second has history recorded but not
 BP. Visit #2 is shown, as the latest:
@@ -591,13 +611,17 @@ never for an optional step) shows no timeliness badge. 1.x's `EARLY` has no 2.0.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
+**Volume Trends → By Resource Type** draws one series per resource type seen in any period of the
+range, largest first. A period without a type counts it as 0. (Each period in `events/trends` lists
+only the types it had, so the series can't be taken from the first period.)
+
 ### Tab Panels (within Events page)
 
 | Tab | Content | API |
 |-----|---------|-----|
 | By Resource Type | Bar chart + table with counts and percentages | `events/by-resource-type` |
-| By Facility | Table: facility, total events, resource type sub-groups | `events/by-facility` |
-| By Practitioner | Table: practitioner ref, display name, facility, event counts | `events/by-practitioner` |
+| By Facility | Table: facility name (ID beneath only when another facility has the same name), total events, resource type sub-groups | `events/by-facility` |
+| By Practitioner | Table: practitioner ID (the reference without its `Practitioner/` prefix), display name, facility name (from the facility table, else the ID), event counts | `events/by-practitioner` |
 | By Source | Table: source system, total events, status breakdown | `events/by-source` |
 | Processing Quality | Stacked bar chart per source: MATCHED/ZERO_MATCH/DUPLICATE | `events/processing-quality` |
 
@@ -690,6 +714,11 @@ never for an optional step) shows no timeliness badge. 1.x's `EARLY` has no 2.0.
 │         │  └───────────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Non-Compliant Hotspots** names each facility the way the ranking does: the facility table first,
+then the facility's events, then the ID. The service sends the name as `facilityName`.
+The service returns every facility in one response, so the page shows them 10 at a time with
+First / Previous / Next buttons.
 
 ---
 

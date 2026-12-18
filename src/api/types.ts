@@ -398,6 +398,8 @@ export interface ResourceTypeCount {
 
 export interface FacilityEventCount {
   facilityId: string;
+  /** From the facility table, else the facility's events; the ID when neither names it. */
+  facilityName?: string | null;
   totalEvents: number;
   byResourceType: { resourceType: string; count: number }[];
 }
@@ -405,7 +407,8 @@ export interface FacilityEventCount {
 export interface PractitionerEventCount {
   practitionerRef: string;
   practitionerDisplay: string | null;
-  facilityId: string;
+  facilityId: string | null;
+  facilityName?: string | null;
   totalEvents: number;
   byResourceType: { resourceType: string; count: number }[];
 }
@@ -533,8 +536,13 @@ export interface FacilityRanking {
   rank: number;
   facilityId: string;
   facilityName?: string;
+  /** Administrative area from the facility table (county in Kenya, district in Rwanda). */
+  districtName?: string | null;
+  /** Has events or protocol steps in the period. Inactive facilities are unranked (rank 0). */
+  active: boolean;
   totalEnrollments: number;
-  complianceRate: number;
+  /** Null for an inactive facility: it has nothing to score. */
+  complianceRate: number | null;
   activeDeviations: number;
   totalEvents: number;
   outboundEvents: number;
@@ -598,6 +606,8 @@ export interface FacilityLookup {
 export interface AtRiskHotspot {
   facilityId: string;
   facilityName?: string;
+  /** County/district from the facility table, as in the facility ranking; null when not set. */
+  districtName?: string | null;
   totalPatients: number;
   onTrack: { count: number; percentage: number };
   atRisk: { count: number; percentage: number };

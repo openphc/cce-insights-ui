@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { CHART_COLORS } from '../../utils/colors';
 
@@ -9,9 +9,17 @@ interface EventTrendChartProps {
 
 export function EventTrendChart({ data, height = 280 }: EventTrendChartProps) {
   const [view, setView] = useState<'combined' | 'byType'>('combined');
-  const resourceTypes = data.length > 0
-    ? Object.keys(data[0].byResourceType ?? {})
-    : [];
+  // Each period lists only the resource types it had, so take every type seen in any period,
+  // largest first; a period without a type counts it as 0.
+  const resourceTypes = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const point of data) {
+      for (const [type, count] of Object.entries(point.byResourceType ?? {})) {
+        totals.set(type, (totals.get(type) ?? 0) + count);
+      }
+    }
+    return [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => type);
+  }, [data]);
 
   return (
     <div>
@@ -51,7 +59,7 @@ export function EventTrendChart({ data, height = 280 }: EventTrendChartProps) {
               <Area
                 key={rt}
                 type="monotone"
-                dataKey={`byResourceType.${rt}`}
+                dataKey={(point: EventTrendChartProps['data'][number]) => point.byResourceType?.[rt] ?? 0}
                 stackId="1"
                 fill={CHART_COLORS.resourceTypes[i % CHART_COLORS.resourceTypes.length]}
                 stroke={CHART_COLORS.resourceTypes[i % CHART_COLORS.resourceTypes.length]}

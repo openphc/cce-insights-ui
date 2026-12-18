@@ -21,7 +21,10 @@ export interface ComplianceMetric {
 }
 
 export interface FacilityComplianceMetric {
+  /** Every known facility: the facility table plus any facility seen only in events. */
   trackedFacilities: number;
+  /** Facilities with events or protocol steps in the period; the compliance bands count only these. */
+  activeFacilities: number;
   above90: number;
   between75And90: number;
   below75: number;
