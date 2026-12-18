@@ -6,6 +6,8 @@ import { Card } from '../components/shared/Card';
 import { LoadingSpinner } from '../components/shared/LoadingSpinner';
 import { ErrorAlert } from '../components/shared/ErrorAlert';
 import { usePractitionerRanking } from '../hooks/usePractitioners';
+import { useIsDuplicateFacilityName } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 import { useDashboardComplianceSummary } from '../hooks/useDashboard';
 import { formatNumber, formatPercentage } from '../utils/formatters';
 import type { PractitionerRankBy, SortOrder } from '../api/types';
@@ -36,6 +38,7 @@ export default function PractitionerAnalytics() {
   const PAGE_SIZE = 15;
 
   const ranking = usePractitionerRanking({ rankBy, order, limit: 200, protocolDefinitionId: protocolId || undefined });
+  const isDuplicateName = useIsDuplicateFacilityName(ranking.data);
   const complianceSummary = useDashboardComplianceSummary();
   const practitionerMetrics = complianceSummary.data?.practitioners;
 
@@ -153,7 +156,9 @@ export default function PractitionerAnalytics() {
                       <td className="py-2 pr-4 font-medium text-gray-900">
                         {formatPractitionerName(p.practitionerRef, p.practitionerName)}
                       </td>
-                      <td className="py-2 pr-4 text-gray-600">{p.facilityName ?? p.facilityId ?? '—'}</td>
+                      <td className="py-2 pr-4 text-gray-600">
+                        <FacilityName facilityId={p.facilityId} facilityName={p.facilityName} showId={isDuplicateName(p.facilityName)} />
+                      </td>
                       <td className="py-2 pr-4">{formatNumber(p.totalPatients)}</td>
                       <td className="py-2 pr-4">
                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${

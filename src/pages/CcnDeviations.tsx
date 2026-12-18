@@ -9,6 +9,8 @@ import { DeviationTrendChart } from '../components/charts/DeviationTrendChart';
 import { useDeviationTrends, useDeviationsByAction } from '../hooks/useDeviations';
 import { useActionOrder } from '../hooks/useProtocols';
 import { useProtocols, useFacilityLookup } from '../hooks/useLookups';
+import { useIsDuplicateFacilityName } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 import { useGlobalFilters } from '../hooks/useGlobalFilters';
 import { getDeviations } from '../api/deviations';
 import { formatNumber } from '../utils/formatters';
@@ -51,6 +53,7 @@ export default function CcnDeviations() {
     return map;
   }, [facilities.data]);
   const getFacilityName = (facilityId: string) => facilityNameMap.get(facilityId) || facilityId;
+  const isDuplicateName = useIsDuplicateFacilityName();
 
   const filteredByAction = useMemo(
     () => byAction.data?.filter((a) => ACTION_FILTER(a.actionId)) ?? [],
@@ -257,7 +260,9 @@ export default function CcnDeviations() {
                         </span>
                       </td>
                       <td className="py-2 pr-4 text-red-600 font-medium">SLA Breached</td>
-                      <td className="py-2 pr-4 text-gray-600">{getFacilityName(d.facilityId)}</td>
+                      <td className="py-2 pr-4 text-gray-600">
+                        <FacilityName facilityId={d.facilityId} facilityName={getFacilityName(d.facilityId)} showId={isDuplicateName(getFacilityName(d.facilityId))} />
+                      </td>
                       <td className="py-2 pr-4 text-gray-600">{formatDate(d.occurredAt)}</td>
                       <td className="py-2 pr-4 text-gray-600">{formatDate(d.detectedAt)}</td>
                       <td className="py-2">

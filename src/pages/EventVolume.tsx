@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/shared/PageHeader';
 import { MetricCard } from '../components/shared/MetricCard';
@@ -15,6 +15,8 @@ import {
 } from '../hooks/useEventVolume';
 import { formatNumber, formatPercentage } from '../utils/formatters';
 import { INTERVAL_OPTIONS } from '../config';
+import { useIsDuplicateFacilityName } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 
 type Tab = 'resource-type' | 'facility' | 'practitioner' | 'source' | 'processing-quality';
 
@@ -31,6 +33,10 @@ export default function EventVolume() {
   const byResourceType = useEventsByResourceType();
   const byFacility = useEventsByFacility({ cursor: facilityCursor });
   const byPractitioner = useEventsByPractitioner({ cursor: practCursor });
+  const facilityRows = useMemo(
+    () => [...(byFacility.data?.data ?? []), ...(byPractitioner.data?.data ?? [])],
+    [byFacility.data, byPractitioner.data]);
+  const isDuplicateName = useIsDuplicateFacilityName(facilityRows);
   const bySource = useEventsBySource();
   const quality = useProcessingQuality();
 
@@ -121,7 +127,9 @@ export default function EventVolume() {
                       <tbody className="divide-y divide-gray-100">
                         {byFacility.data.data.map((f) => (
                           <tr key={f.facilityId} className="hover:bg-gray-50">
-                            <td className="py-2 pr-4 font-medium text-gray-900">{f.facilityId}</td>
+                            <td className="py-2 pr-4">
+                              <FacilityName facilityId={f.facilityId} facilityName={f.facilityName} showId={isDuplicateName(f.facilityName)} className="font-medium text-gray-900" />
+                            </td>
                             <td className="py-2 pr-4">{formatNumber(f.totalEvents)}</td>
                             <td className="py-2 text-gray-600">{f.byResourceType.map((r) => `${r.resourceType}: ${r.count}`).join(', ')}</td>
                           </tr>
@@ -158,9 +166,11 @@ export default function EventVolume() {
                       <tbody className="divide-y divide-gray-100">
                         {byPractitioner.data.data.map((p) => (
                           <tr key={p.practitionerRef} className="hover:bg-gray-50">
-                            <td className="py-2 pr-4 font-medium text-gray-900">{p.practitionerRef}</td>
+                            <td className="py-2 pr-4 font-medium text-gray-900">{p.practitionerRef.replace(/^Practitioner\//, '')}</td>
                             <td className="py-2 pr-4 text-gray-600">{p.practitionerDisplay || '—'}</td>
-                            <td className="py-2 pr-4 text-gray-600">{p.facilityId}</td>
+                            <td className="py-2 pr-4 text-gray-600">
+                              <FacilityName facilityId={p.facilityId} facilityName={p.facilityName} showId={isDuplicateName(p.facilityName)} />
+                            </td>
                             <td className="py-2">{formatNumber(p.totalEvents)}</td>
                           </tr>
                         ))}

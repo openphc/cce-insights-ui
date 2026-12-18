@@ -7,6 +7,7 @@ import { ErrorAlert } from '../components/shared/ErrorAlert';
 import { useProtocolComplianceSummary } from '../hooks/useComplianceSummary';
 import { useStepAnalytics, useActionOrder } from '../hooks/useProtocols';
 import { useProtocols, useFacilityLookup } from '../hooks/useLookups';
+import { useIsDuplicateFacilityName, facilityLabel } from '../hooks/useFacilityNames';
 import { formatNumber, formatRate } from '../utils/formatters';
 import { buildWorkflowTree, countDescendants, isInAGroup, type WorkflowNode } from '../utils/serviceWorkflow';
 import type { ActionOrderEntry, StepAnalytics } from '../api/types';
@@ -173,6 +174,7 @@ export default function ComplianceOverview() {
 
   const protocols = useProtocols();
   const facilities = useFacilityLookup();
+  const isDuplicateName = useIsDuplicateFacilityName();
 
   // Only default to the first protocol once, when the list first loads - not every time
   // protocolId goes back to '' (empty), which also happens when the user deliberately picks
@@ -222,7 +224,7 @@ export default function ComplianceOverview() {
             >
               <option value="">All Facilities</option>
               {facilities.data?.map((f) => (
-                <option key={f.id} value={f.id}>{f.name}</option>
+                <option key={f.id} value={f.id}>{facilityLabel(f.id, f.name, isDuplicateName(f.name))}</option>
               ))}
             </select>
           </div>

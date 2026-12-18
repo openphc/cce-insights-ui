@@ -9,9 +9,11 @@ import { StatusBadge } from '../components/shared/StatusBadge';
 import { usePatientTimeline, usePatientProtocolTracking, usePatientProtocolTrackingDetail, usePatientDeviations } from '../hooks/usePatients';
 import { formatDate, formatDateTime } from '../utils/dates';
 import { formatPercentage } from '../utils/formatters';
+import { useIsDuplicateFacilityName, facilityLabel } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 import { STATUS_COLORS, STATE_COLORS } from '../utils/colors';
-import type { ProtocolInstanceStatus, JourneyStep, GroupInstance, StepDisplayStatus } from '../api/types';
-import { groupInstanceLabel, isUntriggered, stepDisplayStatus, stepsOnly } from '../utils/stepStatus';
+import type { ProtocolInstanceStatus, JourneyStep, GroupInstance, StepDisplayStatus, ProtocolTracking } from '../api/types';
+import { groupInstanceLabel, isUntriggered, stepDisplayStatus } from '../utils/stepStatus';
 import {
   groupInstanceName, groupPathLabel, selectionFor, selectionFromParam, showCycles, type CycleSelection,
 } from '../utils/groupCycles';
@@ -125,6 +127,15 @@ function reorderByRequestedProtocol<T extends { protocolInstanceId: string }>(it
   return reordered;
 }
 
+/**
+ * The protocol's step count, as the patient list shows it: step records done out of all recorded
+ * (a step done 8 times counts 8), the count its compliance rate is worked out from. None until the
+ * protocol tracking loads, rather than a different count that then changes.
+ */
+function stepRecordCount(tracking: ProtocolTracking | undefined): { completed: number; total: number } | null {
+  return tracking ? { completed: tracking.stepsCompleted, total: tracking.totalSteps } : null;
+}
+
 function isReferralInitiated(step: JourneyStep): boolean {
   const actionId = step.actionId?.toLowerCase() ?? '';
   return actionId.includes('referral') && !actionId.includes('consultation') && !actionId.includes('ack') && step.status === 'COMPLETED';
@@ -136,6 +147,7 @@ function isReferralClosed(step: JourneyStep): boolean {
 }
 
 function ReferralTable({ title, steps, emptyLabel }: { title: string; steps: JourneyStep[]; emptyLabel: string }) {
+  const isDuplicateName = useIsDuplicateFacilityName(steps);
   return (
     <div>
       <p className="mb-1 text-[11px] font-medium uppercase text-gray-400">{title}</p>
@@ -161,7 +173,9 @@ function ReferralTable({ title, steps, emptyLabel }: { title: string; steps: Jou
                       </span>
                     ) : '—'}
                   </td>
-                  <td className="py-2 pr-4 text-gray-600">{step.facilityName || step.facilityId || '—'}</td>
+                  <td className="py-2 pr-4 text-gray-600">
+                    <FacilityName facilityId={step.facilityId} facilityName={step.facilityName} showId={isDuplicateName(step.facilityName)} />
+                  </td>
                   <td className="py-2 text-gray-600">{step.effectiveDateTime ? formatDateTime(step.effectiveDateTime) : '—'}</td>
                 </tr>
               ))
@@ -242,6 +256,7 @@ export default function PatientDetail() {
   const tracking = usePatientProtocolTracking(patientId);
   const timeline = usePatientTimeline(patientId);
   const deviations = usePatientDeviations(patientId, { skipDateFilter: true });
+  const isDuplicateName = useIsDuplicateFacilityName();
   const detail = usePatientProtocolTrackingDetail(patientId, showStepDetails ? selectedProtocolInstanceId ?? '' : '');
 
   // Whichever protocol the user came here for (clicked from the Patient
@@ -362,8 +377,7 @@ export default function PatientDetail() {
                 const title = trackingMatch?.protocolTitle || proto.protocolCanonical;
                 const docArtifact = trackingMatch?.relatedArtifact?.find((a) => a.type === 'documentation');
                 const thumbnailUrl = docArtifact?.extension?.find((e) => e.url === 'http://openphc.org/fhir/thumbnail')?.valueCode;
-                const journeySteps = stepsOnly(proto.journey ?? []);
-                const completedCount = journeySteps.filter((s) => s.status === 'COMPLETED').length;
+                const stepCount = stepRecordCount(trackingMatch);
                 const protoDeviationCount = (deviations.data ?? []).filter((d) => d.protocolInstanceId === proto.protocolInstanceId).length;
 
                 return (
@@ -391,7 +405,7 @@ export default function PatientDetail() {
                     <p className="mt-1.5 truncate text-sm font-semibold text-gray-900">{title}</p>
                     <p className="truncate text-xs text-gray-500">{proto.protocolCanonical}</p>
                     <div className="mt-1.5 flex items-center gap-2">
-                      <span className="text-xs text-gray-500">{completedCount}/{journeySteps.length} steps</span>
+                      {stepCount && <span className="text-xs text-gray-500">{stepCount.completed}/{stepCount.total} steps</span>}
                       <span className="text-xs font-medium text-gray-700">{formatPercentage(proto.complianceRate)}</span>
                       {protoDeviationCount > 0 && (
                         <span className="ml-auto inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
@@ -418,8 +432,7 @@ export default function PatientDetail() {
               const docArtifact = trackingMatch?.relatedArtifact?.find((a) => a.type === 'documentation');
               const thumbnailUrl = docArtifact?.extension?.find((e) => e.url === 'http://openphc.org/fhir/thumbnail')?.valueCode;
               const journeySteps = proto.journey ?? [];
-              const countedSteps = stepsOnly(journeySteps);
-              const completedCount = countedSteps.filter((s) => s.status === 'COMPLETED').length;
+              const stepCount = stepRecordCount(trackingMatch);
               const protoDeviations = (deviations.data ?? []).filter((d) => d.protocolInstanceId === proto.protocolInstanceId);
               const protoOutbound = journeySteps.filter(isReferralInitiated);
               const protoInbound = journeySteps.filter(isReferralClosed);
@@ -492,11 +505,13 @@ export default function PatientDetail() {
                           {protoDeviations.length} deviation{protoDeviations.length > 1 ? 's' : ''}
                         </span>
                       )}
-                      <span className="text-xs text-gray-500">
-                        {completedCount}/{countedSteps.length} steps
-                        {/* The journey shows one visit at a time; these counts cover them all. */}
-                        {coversSeveralVisits && <> · all visits</>}
-                      </span>
+                      {stepCount && (
+                        <span className="text-xs text-gray-500">
+                          {stepCount.completed}/{stepCount.total} steps
+                          {/* The journey shows one visit at a time; these counts cover them all. */}
+                          {coversSeveralVisits && <> · all visits</>}
+                        </span>
+                      )}
                       <span className="text-xs font-medium text-gray-700">{formatPercentage(proto.complianceRate)}</span>
                     </div>
                   </div>
@@ -716,7 +731,9 @@ export default function PatientDetail() {
                                   <span className="text-xs text-gray-500">Practitioner: {step.practitioner}</span>
                                 )}
                                 {(step.facilityName || step.facilityId) && (
-                                  <span className="text-xs text-gray-500">Facility: {step.facilityName || step.facilityId}</span>
+                                  <span className="text-xs text-gray-500">Facility: {step.facilityName
+                                    ? facilityLabel(step.facilityId ?? '', step.facilityName, !!step.facilityId && isDuplicateName(step.facilityName))
+                                    : step.facilityId}</span>
                                 )}
                               </div>}
                               {isDeviation && step.description && (
@@ -771,29 +788,7 @@ export default function PatientDetail() {
 
                         <div className="mt-4 md:mt-0 md:pl-4">
                           <h4 className="mb-2 text-xs font-semibold uppercase text-gray-500">Intelligence Alerts</h4>
-                          {protoDeviations.length > 0 ? (
-                            <div className="space-y-2">
-                              {protoDeviations.map((d) => (
-                                <div key={`alert-${d.deviationId}`} className="rounded-lg border border-gray-200 p-3">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className={`text-xs font-bold ${d.deviationType === 'OVERDUE' ? 'text-amber-600' : d.deviationType === 'ORDER_VIOLATION' ? 'text-purple-600' : 'text-red-600'}`}>
-                                      {d.deviationType === 'OVERDUE' ? '⚠' : d.deviationType === 'ORDER_VIOLATION' ? '🔀' : '🔴'} {d.deviationType}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-200 flex-shrink-0">
-                                      ✓ Notification Sent
-                                    </span>
-                                  </div>
-                                  <p className="mt-1 text-sm font-medium text-gray-900">{d.description || d.stepName || d.actionId || 'Unknown Step'}</p>
-                                  {groupPathLabel(d.groupPath) && (
-                                    <p className="text-xs text-gray-600">In {groupPathLabel(d.groupPath)}</p>
-                                  )}
-                                  <p className="text-xs text-gray-500">Detected: {formatDate(d.detectedAt)}</p>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="py-3 text-center text-xs text-gray-400">No alerts found.</p>
-                          )}
+                          <p className="py-3 text-center text-xs text-gray-400">No alerts found.</p>
                         </div>
                       </div>
                     </div>

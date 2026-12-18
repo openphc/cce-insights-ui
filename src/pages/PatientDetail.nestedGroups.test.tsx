@@ -43,6 +43,7 @@ vi.mock('../hooks/usePatients', () => ({
   usePatientIntelligenceDeliveries: () => ({ data: [], isLoading: false, error: null }),
 }));
 vi.mock('../hooks/useProtocols', () => ({ useActionOrder: () => none }));
+vi.mock('../hooks/useLookups', () => ({ useFacilityLookup: () => none }));
 
 function renderPage() {
   window.matchMedia = vi.fn().mockReturnValue({

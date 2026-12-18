@@ -10,6 +10,8 @@ import { useEventTrends } from '../hooks/useEventVolume';
 import { useDeviationTrends } from '../hooks/useDeviations';
 import { useDashboardOverview, useDashboardComplianceSummary } from '../hooks/useDashboard';
 import { formatNumber, formatPercentage } from '../utils/formatters';
+import { useIsDuplicateFacilityName } from '../hooks/useFacilityNames';
+import { FacilityName } from '../components/shared/FacilityName';
 import {
   ArrowTrendingUpIcon,
   ArrowTrendingDownIcon,
@@ -20,6 +22,7 @@ export default function Dashboard() {
   const eventTrends = useEventTrends('daily');
   const overview = useDashboardOverview();
   const complianceSummary = useDashboardComplianceSummary();
+  const isDuplicateName = useIsDuplicateFacilityName();
 
   const isLoading = overview.isLoading || complianceSummary.isLoading;
 
@@ -106,21 +109,21 @@ export default function Dashboard() {
           title="> 90% Compliance"
           description="Facilities with compliance rate above 90%."
           value={formatNumber(facilities?.above90 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-green-50"
         />
         <MetricCard
           title="75–90% Compliance"
           description="Facilities with compliance rate between 75% and 90%."
           value={formatNumber(facilities?.between75And90 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-amber-50"
         />
         <MetricCard
           title="< 75% Compliance"
           description="Facilities with compliance rate below 75%."
           value={formatNumber(facilities?.below75 ?? 0)}
-          denomination={formatNumber(facilities?.trackedFacilities ?? 0)}
+          denomination={formatNumber(facilities?.activeFacilities ?? 0)}
           bgColor="bg-red-50"
         />
       </div>
@@ -132,7 +135,7 @@ export default function Dashboard() {
           <Card title="Top 3 Facilities" subtitle="by compliance rate">
             <div className="space-y-3">
               {dash.topFacilities?.map((f, i) => (
-                <FacilityRow key={f.facilityId} facility={f} index={i} variant="top" />
+                <FacilityRow key={f.facilityId} facility={f} index={i} variant="top" showId={isDuplicateName(f.facilityName)} />
               ))}
               {(!dash.topFacilities || dash.topFacilities.length === 0) && (
                 <p className="py-4 text-center text-sm text-gray-500">No facility data available</p>
@@ -142,7 +145,7 @@ export default function Dashboard() {
           <Card title="Bottom 3 Facilities" subtitle="by compliance rate">
             <div className="space-y-3">
               {dash.bottomFacilities?.map((f, i) => (
-                <FacilityRow key={f.facilityId} facility={f} index={i} variant="bottom" />
+                <FacilityRow key={f.facilityId} facility={f} index={i} variant="bottom" showId={isDuplicateName(f.facilityName)} />
               ))}
               {(!dash.bottomFacilities || dash.bottomFacilities.length === 0) && (
                 <p className="py-4 text-center text-sm text-gray-500">No facility data available</p>
@@ -205,10 +208,11 @@ export default function Dashboard() {
   );
 }
 
-function FacilityRow({ facility, index, variant }: {
-  facility: { facilityId: string; facilityName?: string; complianceRate: number; activeDeviations: number; totalEvents: number; totalEnrollments: number };
+function FacilityRow({ facility, index, variant, showId }: {
+  facility: { facilityId: string; facilityName?: string; complianceRate: number | null; activeDeviations: number; totalEvents: number; totalEnrollments: number };
   index: number;
   variant: 'top' | 'bottom';
+  showId: boolean;
 }) {
   const Icon = variant === 'top' ? ArrowTrendingUpIcon : ArrowTrendingDownIcon;
   const accentColor = variant === 'top' ? 'text-green-600' : 'text-red-600';
@@ -221,7 +225,7 @@ function FacilityRow({ facility, index, variant }: {
           {index + 1}
         </span>
         <div>
-          <p className="text-sm font-medium text-gray-800">{facility.facilityName || facility.facilityId}</p>
+          <FacilityName facilityId={facility.facilityId} facilityName={facility.facilityName} showId={showId} className="text-sm font-medium text-gray-800" />
           <p className="text-xs text-gray-500">{formatNumber(facility.totalEvents)} events · {formatNumber(facility.activeDeviations)} deviations</p>
         </div>
       </div>

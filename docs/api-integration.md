@@ -401,6 +401,8 @@ export interface ResourceTypeCount {
 
 export interface FacilityEventCount {
   facilityId: string;
+  /** From the facility table, else the facility's events; the ID when neither names it. */
+  facilityName?: string | null;
   totalEvents: number;
   byResourceType: { resourceType: string; count: number }[];
 }
@@ -408,7 +410,8 @@ export interface FacilityEventCount {
 export interface PractitionerEventCount {
   practitionerRef: string;
   practitionerDisplay: string | null;
-  facilityId: string;
+  facilityId: string | null;
+  facilityName?: string | null; // facility table name, else event name, else the ID
   totalEvents: number;
   byResourceType: { resourceType: string; count: number }[];
 }
@@ -547,6 +550,8 @@ export interface ProcessingQuality {
 
 export interface AtRiskHotspot {
   facilityId: string;
+  facilityName?: string;
+  districtName?: string | null;  // county from the facility table; null when not set
   totalPatients: number;
   onTrack: { count: number; percentage: number };
   atRisk: { count: number; percentage: number };
@@ -1183,14 +1188,15 @@ export function getExportUrl(params: {
 ```typescript
 // src/api/lookups.ts
 import { apiGet } from './client';
-import type { ProtocolLookup } from './types';
+import type { FacilityLookup, ProtocolLookup } from './types';
 
 export function getProtocols() {
   return apiGet<ProtocolLookup[]>('/lookups/protocols');
 }
 
 export function getFacilities() {
-  return apiGet<string[]>('/lookups/facilities');
+  // [{ id, name }], sorted by name. Names: facility table, then the facility's events, then the ID.
+  return apiGet<FacilityLookup[]>('/lookups/facilities');
 }
 
 export function getPractitioners() {
@@ -1350,7 +1356,8 @@ export function useSourcesLookup() {
 ```
 
 > **Note:** Lookup hooks use a 5-minute `staleTime` since this reference data changes infrequently.
-> They power protocol/facility/source selectors in Compliance, Export, Facility, and Source Comparison pages.
+> They power protocol/facility/source selectors in Compliance, Export, Facility, and Source Comparison pages,
+> and the facility names on the Deviations pages.
 
 ### 4.5 Global Filters Hook
 
