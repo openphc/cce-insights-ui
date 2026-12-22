@@ -32,6 +32,25 @@ const journey: JourneyStep[] = [
       { stepInstanceId: 'b1', groupInstanceId: 'g1', status: 'NOT_STARTED', stepStatus: 'NOT_STARTED' },
     ],
   },
+  // Two lab orders, in no visit. The row shows the first, as the API picks it.
+  {
+    actionId: 'lab-order', stepName: 'Lab Order', status: 'COMPLETED', stepStatus: 'COMPLETED', completionCount: 2, depth: 0,
+    effectiveDateTime: '2026-11-02T10:00:00Z', practitioner: 'Dr. Early',
+    instances: [
+      { stepInstanceId: 'o1', groupInstanceId: null, status: 'COMPLETED', stepStatus: 'COMPLETED', slaStatus: 'MET',
+        effectiveDateTime: '2026-11-02T10:00:00Z', practitioner: 'Dr. Early' },
+      { stepInstanceId: 'o2', groupInstanceId: null, status: 'COMPLETED', stepStatus: 'COMPLETED', slaStatus: 'OVERDUE',
+        effectiveDateTime: '2026-11-04T10:00:00Z', practitioner: 'Dr. Late', description: 'Completed out of expected protocol order' },
+    ],
+  },
+  // Seven vitals checks, one a day: more than the panel shows at first.
+  {
+    actionId: 'vitals', stepName: 'Vitals', status: 'COMPLETED', stepStatus: 'COMPLETED', completionCount: 7, depth: 0,
+    instances: Array.from({ length: 7 }, (_, d) => ({
+      stepInstanceId: `v${d}`, groupInstanceId: null, status: 'COMPLETED' as const, stepStatus: 'COMPLETED' as const,
+      effectiveDateTime: `2026-11-0${d + 1}T08:00:00Z`, practitioner: 'Nurse Daily',
+    })),
+  },
 ];
 
 const none = { data: undefined, isLoading: false, error: null };
@@ -182,5 +201,132 @@ describe('PatientDetail — step groups in the Protocol Journey', () => {
     expect(screen.getByText(/^#1 ·/).closest('button')).toHaveAttribute('aria-pressed', 'true');
     expect(within(card).getByText('· shown above')).toBeInTheDocument();
     deviations.length = 0;
+  });
+});
+
+describe('PatientDetail — a step that received more than one event', () => {
+  const labOrderRow = () => screen.getByText('Lab Order').parentElement!.parentElement!;
+
+  it('says how many events it received, with its events hidden until asked', () => {
+    renderPage();
+    const toggle = within(labOrderRow()).getByRole('button', { name: /2 events/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('Its events')).not.toBeInTheDocument();
+    expect(screen.queryByText('Practitioner: Dr. Late')).not.toBeInTheDocument();
+  });
+
+  it('shows its events oldest first in a panel, in place of the row\'s own details, and hides them again', () => {
+    renderPage();
+    const toggle = within(labOrderRow()).getByRole('button', { name: /2 events/ });
+    // Closed: the row's own details
+    expect(screen.getByText('Practitioner: Dr. Early')).toBeInTheDocument();
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const table = screen.getByRole('table', { name: 'Its events' });
+    expect(toggle).toHaveAttribute('aria-controls', table.closest('[id^="events-"]')!.id);
+    // The row's details give way to the panel
+    expect(screen.queryByText('Practitioner: Dr. Early')).not.toBeInTheDocument();
+    const [, older, newer] = within(table).getAllByRole('row');
+    expect(within(newer).getByText('Dr. Late')).toBeInTheDocument();
+    // A repeat's SLA isn't judged: CCE gives it no deadline of its own
+    expect(within(newer).queryByText('LATE')).not.toBeInTheDocument();
+    expect(within(newer).getAllByTitle(/^Not judged/)).toHaveLength(1);
+    expect(within(older).getByText('Dr. Early')).toBeInTheDocument();
+    expect(within(older).getByText('ON TIME')).toBeInTheDocument();
+    // Each event has its own practitioner and facility, recorded or not
+    expect(within(older).getAllByText('Not recorded')).toHaveLength(1);
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('table', { name: 'Its events' })).not.toBeInTheDocument();
+    expect(screen.getByText('Practitioner: Dr. Early')).toBeInTheDocument();
+  });
+
+  it('counts only the events of the visit shown for a step in a visit', () => {
+    renderPage();
+    // History is done in both visits, once in each: the shown visit has one event.
+    const historyRow = screen.getByText('History').parentElement!.parentElement!;
+    expect(within(historyRow).queryByText(/events/)).not.toBeInTheDocument();
+  });
+
+  it('lists every one of many events, oldest first, in a box that scrolls past five rather than growing', () => {
+    renderPage();
+    const vitalsRow = screen.getByText('Vitals').parentElement!.parentElement!;
+    fireEvent.click(within(vitalsRow).getByRole('button', { name: /7 events/ }));
+
+    const table = screen.getByRole('table', { name: 'Its events' });
+    // A header row and all seven, the first to come first
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(8);
+    expect(within(rows[1]).getByText('Nov 1, 2026, 08:00')).toBeInTheDocument();
+    expect(within(rows[7]).getByText('Nov 7, 2026, 08:00')).toBeInTheDocument();
+    expect(table.parentElement).toHaveClass('max-h-[10.5rem]', 'overflow-y-auto');
+    expect(screen.getByText('7 events', { selector: 'p > span' })).toBeInTheDocument();
+    expect(screen.getByText('· Nov 1, 2026 – Nov 7, 2026')).toBeInTheDocument();
+  });
+
+  it('does not scroll five events or fewer', () => {
+    renderPage();
+    fireEvent.click(within(screen.getByText('Lab Order').parentElement!.parentElement!).getByRole('button', { name: /2 events/ }));
+    expect(screen.getByRole('table', { name: 'Its events' }).parentElement).not.toHaveClass('overflow-y-auto');
+    expect(screen.queryByText('· scroll for more')).not.toBeInTheDocument();
+  });
+
+  it('shows an event\'s deviation as a badge of its type, with its words on hover, and not as a line', () => {
+    deviations.push(
+      { deviationId: 'd-ov', protocolInstanceId: 'pi-1', protocolCanonical: 'http://x/PlanDefinition/visits|1.0',
+        stepInstanceId: 'o2', actionId: 'lab-order', deviationType: 'ORDER_VIOLATION', detectedAt: '2026-11-04T10:00:00Z' },
+      { deviationId: 'd-late', protocolInstanceId: 'pi-1', protocolCanonical: 'http://x/PlanDefinition/visits|1.0',
+        stepInstanceId: 'o2', actionId: 'lab-order', deviationType: 'OVERDUE', detectedAt: '2026-11-04T10:00:00Z' },
+    );
+    renderPage();
+    fireEvent.click(within(labOrderRow()).getByRole('button', { name: /2 events/ }));
+
+    const table = screen.getByRole('table', { name: 'Its events' });
+    const [, older, newer] = within(table).getAllByRole('row');
+    const badge = within(newer).getByText('Order Violation');
+    expect(badge).toHaveAttribute('title', 'Completed out of expected protocol order');
+    // A repeat keeps its order violation, though its SLA isn't judged
+    expect(within(newer).queryByText('LATE')).not.toBeInTheDocument();
+    expect(within(older).queryByText('Order Violation')).not.toBeInTheDocument();
+    // The first event without a deviation says so, under the column's own header
+    expect(within(older).getByText('None')).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Deviation' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'SLA' })).toBeInTheDocument();
+    // One row an event: its deviation is no line of its own
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    deviations.length = 0;
+  });
+
+  it('shows a deviation the patient\'s list does not give as a plain Deviation badge', () => {
+    renderPage();
+    fireEvent.click(within(labOrderRow()).getByRole('button', { name: /2 events/ }));
+    const [, , newer] = within(screen.getByRole('table', { name: 'Its events' })).getAllByRole('row');
+    expect(within(newer).getByText('Deviation')).toHaveAttribute('title', 'Completed out of expected protocol order');
+  });
+
+  it('hides the SLA, and the None, of every event after the first, which CCE does not judge', () => {
+    renderPage();
+    fireEvent.click(within(screen.getByText('Vitals').parentElement!.parentElement!).getByRole('button', { name: /7 events/ }));
+    const [, first, ...repeats] = within(screen.getByRole('table', { name: 'Its events' })).getAllByRole('row');
+    // The first had no deadline either: no verdict, so no "None"
+    expect(within(first).queryByText('None')).not.toBeInTheDocument();
+    expect(within(first).getAllByTitle('Not judged: CCE gave this event no deadline')).toHaveLength(2);
+    for (const row of repeats) {
+      expect(within(row).queryByText('None')).not.toBeInTheDocument();
+      // Its SLA and its deviation cells
+      expect(within(row).getAllByTitle(/^Not judged/)).toHaveLength(2);
+    }
+  });
+
+  it('shows the LATE of a first event that came after its deadline', () => {
+    const labOrder = journey.find((r) => r.actionId === 'lab-order')!;
+    const original = labOrder.instances!;
+    labOrder.instances = [{ ...original[0], slaStatus: 'MISSED' }, original[1]];
+    renderPage();
+    fireEvent.click(within(labOrderRow()).getByRole('button', { name: /2 events/ }));
+    const [, first] = within(screen.getByRole('table', { name: 'Its events' })).getAllByRole('row');
+    expect(within(first).getByText('LATE')).toBeInTheDocument();
+    labOrder.instances = original;
   });
 });

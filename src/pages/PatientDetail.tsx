@@ -12,11 +12,12 @@ import { formatPercentage } from '../utils/formatters';
 import { useIsDuplicateFacilityName, facilityLabel } from '../hooks/useFacilityNames';
 import { FacilityName } from '../components/shared/FacilityName';
 import { STATUS_COLORS, STATE_COLORS } from '../utils/colors';
-import type { ProtocolInstanceStatus, JourneyStep, GroupInstance, StepDisplayStatus, ProtocolTracking } from '../api/types';
+import type { ProtocolInstanceStatus, JourneyStep, GroupInstance, StepDisplayStatus, ProtocolTracking, DeviationType } from '../api/types';
 import { groupInstanceLabel, isUntriggered, stepDisplayStatus } from '../utils/stepStatus';
 import {
   groupInstanceName, groupPathLabel, selectionFor, selectionFromParam, showCycles, type CycleSelection,
 } from '../utils/groupCycles';
+import { eventSpan, stepEvents, type StepEvents } from '../utils/stepEvents';
 
 // PENDING is a UI-only state: the step exists but its event has not arrived and no deadline has
 // been breached. The API reports it as NOT_STARTED, the same as an action with no step yet, and only
@@ -116,6 +117,148 @@ function getSourceLabel(source: string): string {
   return SOURCE_LABELS[source.toLowerCase()] ?? source;
 }
 
+/** A deviation's badge on an event: the label and colour the Deviations pages use for its type. */
+const DEVIATION_BADGE: Record<DeviationType, { label: string; style: string }> = {
+  ORDER_VIOLATION: { label: 'Order Violation', style: 'bg-purple-100 text-purple-700' },
+  OVERDUE:         { label: 'Overdue',         style: 'bg-amber-100 text-amber-700' },
+  MISSED:          { label: 'Missed',          style: 'bg-red-100 text-red-700' },
+};
+
+/**
+ * Why a repeat's SLA isn't shown. CCE gives a step's later events no deadline of their own yet (it
+ * sets their due date to the moment it records them), so they always come out on time and can never
+ * be overdue or missed. Only the first event's SLA, and an order violation on any event, can be trusted.
+ */
+const REPEAT_NOT_JUDGED = 'Not judged: CCE does not give a repeat of a step a deadline of its own yet';
+
+/** Why an event's SLA isn't shown when CCE gave it no verdict, such as a step with no time window. */
+const NOT_JUDGED = 'Not judged: CCE gave this event no deadline';
+
+/** How many of a step's events its panel shows before it scrolls. */
+const STEP_EVENTS_SHOWN = 5;
+
+/**
+ * Each event a step received, in the order they came, in a tinted panel under the step's name, in
+ * place of the row's own details: when, from where, by whom, and at which facility. Past five events the table
+ * scrolls inside the panel, so a step with a hundred events doesn't push the rest of the timeline
+ * off the page. Only the first event's SLA is shown, and a later one's deviation only when it is an
+ * order violation (see REPEAT_NOT_JUDGED). An event says it has no deviation ("None") only when its
+ * SLA was judged: otherwise lateness wasn't checked, and it reads "—".
+ */
+function StepEventList({ id, stepEvents: { events }, deviationTypes, isDuplicateName }: {
+  id: string;
+  stepEvents: StepEvents;
+  /** The types of each step instance's deviations, by its stepInstanceId. */
+  deviationTypes: Map<string, DeviationType[]>;
+  isDuplicateName: (facilityName: string) => boolean;
+}) {
+  const many = events.length > STEP_EVENTS_SHOWN;
+  const span = eventSpan(events);
+  const spanText = span && (formatDate(span.first) === formatDate(span.latest)
+    ? formatDate(span.latest)
+    : `${formatDate(span.first)} – ${formatDate(span.latest)}`);
+  const facilityText = (facilityId?: string, facilityName?: string) => facilityName
+    ? facilityLabel(facilityId ?? '', facilityName, !!facilityId && isDuplicateName(facilityName))
+    : facilityId ?? '';
+  const sourceChip = (source: string) => (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${getSourceColor(source)}`}>
+      {getSourceLabel(source)}
+    </span>
+  );
+  // The header stays put while the rows scroll under it
+  const th = 'sticky top-0 z-10 bg-slate-50 px-2 pb-1 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-400';
+  // Each column hugs its content and the last takes what is left, so a row's line runs the panel's width
+  const fit = 'w-px whitespace-nowrap pr-6';
+  const td = 'px-2 py-1 align-middle';
+
+  return (
+    <div id={id} className="mt-1.5 max-w-3xl rounded-lg bg-slate-50 p-2 ring-1 ring-inset ring-slate-200">
+      <div
+        // About five rows and the header, with a sliver of the sixth to show there is more
+        className={many ? 'max-h-[10.5rem] overflow-y-auto' : undefined}
+        // A scrolling box takes the keyboard's focus, so it can be scrolled without a mouse
+        tabIndex={many ? 0 : undefined}
+      >
+      <table className="w-full text-xs text-slate-600" aria-label="Its events">
+        <thead>
+          <tr>
+            <th scope="col" className={`${th} ${fit}`}>When</th>
+            <th scope="col" className={`${th} ${fit}`}>Source</th>
+            <th scope="col" className={`${th} ${fit}`}>Practitioner</th>
+            <th scope="col" className={`${th} ${fit}`}>Facility</th>
+            <th scope="col" className={`${th} ${fit}`}>SLA</th>
+            <th scope="col" className={th}>Deviation</th>
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((event, position) => {
+            // The list is oldest first: the first event had the step's deadline, the rest are repeats
+            const repeat = position > 0;
+            // Whether CCE judged the event's timing: a first event with a verdict
+            const judged = !repeat && !!event.slaStatus;
+            const notJudgedWhy = repeat ? REPEAT_NOT_JUDGED : NOT_JUDGED;
+            const late = judged && (event.slaStatus === 'OVERDUE' || event.slaStatus === 'MISSED');
+            // An event's deviations, each a badge: LATE already says a completed event was overdue
+            const known = deviationTypes.get(event.stepInstanceId) ?? [];
+            const types = known.filter((t) => !(late && t === 'OVERDUE'));
+            return (
+                <tr key={event.stepInstanceId} className="border-t border-slate-200/70 first:border-t-0">
+                  <td className={`${td} ${fit} font-medium text-slate-800`}>
+                    {event.effectiveDateTime ? formatDateTime(event.effectiveDateTime) : 'Time unknown'}
+                  </td>
+                  <td className={`${td} ${fit}`}>{event.source ? sourceChip(event.source) : <span className="text-slate-400">—</span>}</td>
+                  <td className={`${td} ${fit}`}>{event.practitioner || <span className="text-slate-400">Not recorded</span>}</td>
+                  <td className={`${td} ${fit}`}>{(event.facilityName || event.facilityId)
+                    ? facilityText(event.facilityId, event.facilityName)
+                    : <span className="text-slate-400">Not recorded</span>}</td>
+                  <td className={`${td} ${fit}`}>
+                    {repeat ? (
+                      <span className="text-slate-400" title={REPEAT_NOT_JUDGED}>—</span>
+                    ) : event.slaStatus === 'MET' ? (
+                      <span className="rounded px-1 py-px text-[10px] font-bold text-green-700 bg-green-100">ON TIME</span>
+                    ) : late ? (
+                      <span className="rounded px-1 py-px text-[10px] font-bold text-amber-700 bg-amber-100">LATE</span>
+                    ) : (
+                      <span className="text-slate-400" title={NOT_JUDGED}>—</span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <span className="inline-flex items-center gap-1">
+                      {types.map((type) => (
+                        <span key={type} title={event.description} className={`rounded px-1 py-px text-[10px] font-bold ${DEVIATION_BADGE[type].style}`}>
+                          {DEVIATION_BADGE[type].label}
+                          {event.description && <span className="sr-only">: {event.description}</span>}
+                        </span>
+                      ))}
+                      {/* A deviation the patient's list doesn't (yet) give, such as while it loads */}
+                      {known.length === 0 && event.description && (
+                        <span title={event.description} className="rounded px-1 py-px text-[10px] font-bold text-red-700 bg-red-100">
+                          Deviation<span className="sr-only">: {event.description}</span>
+                        </span>
+                      )}
+                      {types.length === 0 && !(known.length === 0 && event.description) && (judged
+                        ? <span className="text-slate-400">None</span>
+                        // Not "None": its lateness wasn't checked, only its order
+                        : <span className="text-slate-400" title={notJudgedWhy}>—</span>)}
+                    </span>
+                  </td>
+                </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      </div>
+      {many && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 border-t border-slate-200 px-2 pt-1.5 text-xs text-slate-500">
+          <span>{events.length} events</span>
+          {spanText && <span>· {spanText}</span>}
+          <span className="text-slate-400">· scroll for more</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Pins the protocol the user came here for to the top of the list, leaving the rest in place. */
 function reorderByRequestedProtocol<T extends { protocolInstanceId: string }>(items: T[], requestedProtocolInstanceId: string | null): T[] {
   if (!requestedProtocolInstanceId) return items;
@@ -196,6 +339,14 @@ export default function PatientDetail() {
   const [searchParams] = useSearchParams();
   // The step groups the user collapsed in the Protocol Journey (every group starts expanded)
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  // The steps whose events the user opened, by protocolInstanceId:actionId (every list starts closed)
+  const [openEventLists, setOpenEventLists] = useState<Set<string>>(new Set());
+  const toggleEventList = (key: string) => setOpenEventLists((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
   const requestedProtocolInstanceId = searchParams.get('protocolInstanceId');
   const patientId = id ?? '';
   const [selectedProtocolInstanceId, setSelectedProtocolInstanceId] = useState<string | null>(null);
@@ -451,6 +602,13 @@ export default function PatientDetail() {
               // The actions to mark with a deviation: the step that is late or missed, and the
               // prerequisites an out-of-order step skipped. Only deviations of step instances in the
               // cycles shown count.
+              // Each step instance's deviation types, for its event's badges
+              const deviationTypesByStepInstance = new Map<string, DeviationType[]>();
+              for (const d of protoDeviations) {
+                const types = deviationTypesByStepInstance.get(d.stepInstanceId) ?? [];
+                if (!types.includes(d.deviationType)) types.push(d.deviationType);
+                deviationTypesByStepInstance.set(d.stepInstanceId, types);
+              }
               const deviationActionIds = new Set<string>();
               for (const d of protoDeviations) {
                 if (!cycleView.isShown(d.stepInstanceId)) continue;
@@ -595,6 +753,11 @@ export default function PatientDetail() {
                           }
                         }
                         const groupInstance = step.group ? cycleView.shownInstances.get(step.actionId) : undefined;
+                        // A step that received more than one event lists them under its row, on request
+                        const events = stepEvents(step);
+                        const eventListKey = `${proto.protocolInstanceId}:${step.actionId}`;
+                        const eventListId = `events-${proto.protocolInstanceId}-${step.actionId}`;
+                        const eventsOpen = !!events && openEventLists.has(eventListKey);
 
                         return (
                           <div
@@ -688,8 +851,25 @@ export default function PatientDetail() {
                                   </span>
                                 )}
 
-                                {!step.group && step.completionCount > 1 && (
-                                  <span className="text-xs text-gray-400">×{step.completionCount}</span>
+                                {events ? (
+                                  <button
+                                    type="button"
+                                    aria-expanded={eventsOpen}
+                                    aria-controls={eventsOpen ? eventListId : undefined}
+                                    title={eventsOpen ? 'Hide its events' : 'This step received more than one event: show each'}
+                                    onClick={() => toggleEventList(eventListKey)}
+                                    className="inline-flex items-center gap-0.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 hover:bg-gray-200"
+                                  >
+                                    {events.events.length} events
+                                    {eventsOpen
+                                      ? <ChevronDownIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                                      : <ChevronRightIcon aria-hidden="true" className="h-3.5 w-3.5" />}
+                                  </button>
+                                ) : !step.group && step.completionCount > 1 && (
+                                  // An API without instances gives only the count
+                                  <span className="text-xs text-gray-500" title="This step received more than one event">
+                                    {step.completionCount} events
+                                  </span>
                                 )}
                               </div>
                               {step.group && (cycleView.offeredInstances.get(step.actionId)?.length ?? 0) > 0 && (
@@ -700,7 +880,8 @@ export default function PatientDetail() {
                                     setCycleSelection((current) => ({ ...current, [step.actionId]: groupInstanceId }))}
                                 />
                               )}
-                              {!step.group && <div className="mt-1 flex flex-wrap items-center gap-2">
+                              {/* With its events open, they say all this, event by event */}
+                              {!step.group && !eventsOpen && <div className="mt-1 flex flex-wrap items-center gap-2">
                                 {step.dueDate && (step.status === 'MISSED' || step.status === 'OVERDUE' || isPending) && (
                                   <span className="text-xs text-gray-500">Due: {formatDate(step.dueDate)}</span>
                                 )}
@@ -738,6 +919,9 @@ export default function PatientDetail() {
                               </div>}
                               {isDeviation && step.description && (
                                 <p className="mt-1 text-xs text-red-600">{step.description}</p>
+                              )}
+                              {events && eventsOpen && (
+                                <StepEventList id={eventListId} stepEvents={events} deviationTypes={deviationTypesByStepInstance} isDuplicateName={isDuplicateName} />
                               )}
                             </div>
                           </div>

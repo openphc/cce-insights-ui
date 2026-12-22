@@ -110,13 +110,25 @@ function groupRowFor(row: JourneyStep, shown: GroupInstance): JourneyStep {
   };
 }
 
-/** A step's row for its step instances in one cycle, usually one: the best of them, as the API picks. */
-function stepRowFor(row: JourneyStep, inShownCycle: JourneyStepInstance[]): JourneyStep {
-  const best = [...inShownCycle].sort(
+/**
+ * The step instance a step's row shows: the first with the best status, as the API picks it
+ * (COMPLETED, then OVERDUE, MISSED, NOT_STARTED). Undefined when there are none.
+ */
+export function bestInstance(instances: JourneyStepInstance[]): JourneyStepInstance | undefined {
+  return [...instances].sort(
     (a, b) => BEST_FIRST.indexOf(a.status) - BEST_FIRST.indexOf(b.status),
   )[0];
+}
+
+/**
+ * A step's row for its step instances in one cycle, usually one: the best of them, as the API picks.
+ * Its instances are those in the cycle, so the row lists only that cycle's events.
+ */
+function stepRowFor(row: JourneyStep, inShownCycle: JourneyStepInstance[]): JourneyStep {
+  const best = bestInstance(inShownCycle)!;
   return {
     ...row,
+    instances: inShownCycle,
     status: best.status,
     stepStatus: best.stepStatus ?? null,
     slaStatus: best.slaStatus ?? null,
@@ -137,6 +149,7 @@ function notStarted(row: JourneyStep): JourneyStep {
     ...row,
     status: 'NOT_STARTED',
     stepStatus: null,
+    instances: row.group ? row.instances : [],
     slaStatus: null,
     completionCount: 0,
     effectiveDateTime: undefined,
