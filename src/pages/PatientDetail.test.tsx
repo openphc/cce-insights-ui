@@ -307,15 +307,17 @@ describe('PatientDetail — a step that received more than one event', () => {
     expect(rows).toHaveLength(8);
     expect(within(rows[1]).getByText('Nov 1, 2026, 08:00')).toBeInTheDocument();
     expect(within(rows[7]).getByText('Nov 7, 2026, 08:00')).toBeInTheDocument();
-    expect(table.parentElement).toHaveClass('max-h-[10.5rem]', 'overflow-y-auto');
+    expect(table.parentElement).toHaveClass('max-h-[10.5rem]', 'overflow-auto');
     expect(screen.getByText('7 events', { selector: 'p > span' })).toBeInTheDocument();
     expect(screen.getByText('· Nov 1, 2026 – Nov 7, 2026')).toBeInTheDocument();
   });
 
-  it('does not scroll five events or fewer', () => {
+  it('does not scroll five events or fewer down, only sideways when wider than the panel', () => {
     renderPage();
     fireEvent.click(within(screen.getByText('Lab Order').parentElement!.parentElement!).getByRole('button', { name: /2 events/ }));
-    expect(screen.getByRole('table', { name: 'Its events' }).parentElement).not.toHaveClass('overflow-y-auto');
+    const box = screen.getByRole('table', { name: 'Its events' }).parentElement;
+    expect(box).not.toHaveClass('max-h-[10.5rem]');
+    expect(box).toHaveClass('overflow-x-auto');
     expect(screen.queryByText('· scroll for more')).not.toBeInTheDocument();
   });
 

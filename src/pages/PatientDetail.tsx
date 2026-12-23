@@ -242,12 +242,14 @@ function StepEventList({ id, stepEvents: { events }, deviationTypes }: {
   const td = 'px-2 py-1 align-middle';
 
   return (
-    <div id={id} className="mt-1.5 max-w-3xl rounded-lg bg-slate-50 p-2 ring-1 ring-inset ring-slate-200">
+    <div id={id} className="mt-1.5 w-fit max-w-full rounded-lg bg-slate-50 p-2 ring-1 ring-inset ring-slate-200">
       <div
-        // About five rows and the header, with a sliver of the sixth to show there is more
-        className={many ? 'max-h-[10.5rem] overflow-y-auto' : undefined}
+        // A table wider than the timeline scrolls sideways inside the panel, whatever its row count,
+        // rather than spilling past it; past five rows it also scrolls down (about five rows and the
+        // header, with a sliver of the sixth to show there is more)
+        className={many ? 'max-h-[10.5rem] overflow-auto' : 'overflow-x-auto'}
         // A scrolling box takes the keyboard's focus, so it can be scrolled without a mouse
-        tabIndex={many ? 0 : undefined}
+        tabIndex={0}
       >
       <table className="w-full text-xs text-slate-600" aria-label="Its events">
         <thead>
