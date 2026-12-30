@@ -63,7 +63,6 @@ export const COLUMN_INFO = {
     type: DEVIATION_TYPES,
     facility: "The facility ID of the patient's latest event.",
     occurred: 'When the deviation happened, in clinical time: the due date (overdue), the end of the allowed window (missed) or when the step was recorded (order violation).',
-    detected: 'When CCE flagged the deviation.',
   },
   eventsByFacility: {
     facility: FACILITY_NAME,

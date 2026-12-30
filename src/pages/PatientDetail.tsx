@@ -968,7 +968,7 @@ export default function PatientDetail() {
                                         )}
                                       </p>
                                     )}
-                                    <p className="text-xs text-gray-500">Detected: {formatDate(d.detectedAt)}</p>
+                                    <p className="text-xs text-gray-500">Occurred: {formatDate(d.occurredAt ?? d.detectedAt)}</p>
                                   </div>
                                 );
                               })}
