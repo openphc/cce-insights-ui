@@ -6,12 +6,13 @@ import ComplianceOverview from './ComplianceOverview';
 // The Rwanda outpatient protocol: a visit group with a consultation group inside it, and lab results
 // under lab order. Registration sits outside every group. Patient counts are Rwanda UAT's. Each step in
 // a group is counted per time it was expected (its step instances) as well as per patient.
-const metric = (actionId: string, patients: number, done: number, times?: number, timesDone?: number) => ({
+const metric = (actionId: string, patients: number, done: number, times?: number, timesDone?: number,
+  requiredBehavior: 'must' | 'could' = 'must') => ({
   actionId, totalInstances: patients, completedCount: done, completionRate: done / patients,
   timelinessDistribution: { completedOnTime: done, completedLate: 0 },
   overdueCount: 0, missedCount: 0, notStartedCount: patients - done, slaUnjudgedCount: 0,
   avgDaysToComplete: 0, medianDaysToComplete: 0,
-  stepInstanceCount: times, completedStepInstanceCount: timesDone,
+  stepInstanceCount: times, completedStepInstanceCount: timesDone, requiredBehavior,
 });
 
 vi.mock('../hooks/useProtocols', () => ({
@@ -23,13 +24,16 @@ vi.mock('../hooks/useProtocols', () => ({
         metric('visit-encounter', 97, 97, 140, 140),
         metric('vitals-recording', 105, 21, 150, 30),
         metric('consultation', 83, 73, 120, 100),
-        metric('chief-complaints', 43, 43, 60, 60),
+        metric('chief-complaints', 43, 43, 60, 60, 'could'),
         metric('history-assessment', 9, 9, 12, 12),
         metric('lab-order', 31, 31, 40, 40),
         metric('lab-results', 20, 12, 25, 14),
         metric('diagnosis', 82, 27, 118, 38),
-        metric('treatment', 23, 23, 30, 30),
+        { ...metric('treatment', 23, 23, 30, 30), requiredBehavior: undefined },
         metric('referral', 15, 15, 18, 18),
+        metric('consent-form', 40, 40, 40, 40, 'could'),
+        metric('stemi-suspected', 1, 1, 1, 1, 'could'),
+        metric('referral-top', 15, 15, 18, 18, 'could'),
       ],
       groups: [
         { groupActionId: 'outpatient-visit', title: 'Outpatient Visit', patientCount: 105, instanceCount: 150, completedInstanceCount: 60, completionRate: 0.4 },
@@ -53,13 +57,16 @@ vi.mock('../hooks/useProtocols', () => ({
       { actionId: 'diagnosis', parentActionId: 'clinical-consultation', type: null, title: 'Clinical Diagnosis' },
       { actionId: 'treatment', parentActionId: 'clinical-consultation', type: null, title: 'Treatment Prescription' },
       { actionId: 'referral', parentActionId: 'clinical-consultation', type: null, title: 'Referral' },
+      { actionId: 'consent-form', parentActionId: null, type: null, title: 'Consent Form' },
+      { actionId: 'stemi-suspected', parentActionId: null, type: null, title: 'Stemi Suspected' },
+      { actionId: 'referral-top', parentActionId: null, type: null, title: 'Follow-up Referral' },
     ],
     isLoading: false, error: null,
   }),
 }));
 const summaryStepMetrics = vi.hoisted(() => ({
   current: { totalSteps: 975, completed: 713, notStarted: 262, slaMet: 168, overdue: 11, missed: 281,
-    slaUnjudged: 515, completedOnTime: 168, completedLate: 48 },
+    slaUnjudged: 515, completedOnTime: 168, completedLate: 48, optionalRecorded: 68 } as Record<string, number>,
 }));
 vi.mock('../hooks/useComplianceSummary', () => ({
   useProtocolComplianceSummary: () => ({
@@ -104,7 +111,8 @@ describe('ComplianceOverview — Service Workflow Compliance with step groups', 
     expect(within(consultation).getByTestId('workflow-diagnosis')).toHaveTextContent('38/118 times · 27/82 patients');
     // Not a second top-level card beside the visit.
     expect(screen.getAllByTestId(/^workflow-/).filter((el) => el.parentElement?.closest('[data-testid^="workflow-"]') === null)
-      .map((el) => el.dataset.testid)).toEqual(['workflow-registration', 'workflow-outpatient-visit']);
+      .map((el) => el.dataset.testid)).toEqual(['workflow-registration', 'workflow-outpatient-visit', 'workflow-consent-form',
+        'workflow-stemi-suspected', 'workflow-referral-top']);
   });
 
   it('counts a step in a group per time it was expected, with its patients alongside', () => {
@@ -120,6 +128,33 @@ describe('ComplianceOverview — Service Workflow Compliance with step groups', 
     expect(screen.getByTestId('workflow-registration')).toHaveTextContent('50 of 105 patients completed');
   });
 
+  it('shows an optional step as how often it was recorded, with no rate and no bar', () => {
+    renderPage();
+    const complaints = screen.getByTestId('workflow-chief-complaints');
+    expect(complaints).toHaveTextContent('Optional');
+    expect(complaints).toHaveTextContent('Recorded 60 times · 43 patients');
+    expect(complaints).not.toHaveTextContent('%');
+    expect(complaints.querySelector('[style]')).toBeNull();
+    // A mandatory step keeps its rate and bar.
+    expect(screen.getByTestId('workflow-diagnosis')).toHaveTextContent('32%');
+  });
+
+  it('shows an optional step outside every group as times and patients too', () => {
+    renderPage();
+    // Every patient had it once.
+    expect(screen.getByTestId('workflow-consent-form')).toHaveTextContent('Recorded 40 times · 40 patients');
+    // A second event for the same patient is a second time: 18 times for 15 patients.
+    expect(screen.getByTestId('workflow-referral-top')).toHaveTextContent('Recorded 18 times · 15 patients');
+    // One of each reads in the singular.
+    expect(screen.getByTestId('workflow-stemi-suspected')).toHaveTextContent('Recorded 1 time · 1 patient');
+  });
+
+  it('treats a step with no requiredBehavior as optional: only a mandatory step has an SLA', () => {
+    renderPage();
+    // treatment's metric has no requiredBehavior.
+    expect(screen.getByTestId('workflow-treatment')).toHaveTextContent('Optional');
+  });
+
   it("shows a group's own figures: how often it opened, for how many patients, and how often it was completed", () => {
     renderPage();
     const visit = screen.getByTestId('workflow-outpatient-visit');
@@ -129,6 +164,15 @@ describe('ComplianceOverview — Service Workflow Compliance with step groups', 
 });
 
 describe('ComplianceOverview — step tiles with no steps', () => {
+  it('counts mandatory steps only, with the optional steps recorded alongside', () => {
+    renderPage();
+    expect(screen.getByText('Transactions · mandatory steps')).toBeInTheDocument();
+    // Under the Total Steps card, as Completed has its On Time / Late.
+    const total = screen.getByText('Total Steps').closest('div.rounded-lg') as HTMLElement;
+    expect(total).toHaveTextContent('+ 68 optional steps recorded');
+  });
+
+
   it('shows 0/0 with empty bars, not 1/1, when there are no steps yet', () => {
     const steps = summaryStepMetrics.current;
     summaryStepMetrics.current = { totalSteps: 0, completed: 0, notStarted: 0, slaMet: 0, overdue: 0, missed: 0,

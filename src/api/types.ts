@@ -55,6 +55,7 @@ export interface ComplianceSummary {
   // CCE 2.0.0 two-status model: stepStatus says whether a step was recorded, slaStatus whether it
   // was on time. completed + notStarted split the steps one way, slaMet + overdue + missed +
   // slaUnjudged the other. overdue / missed are SLA verdicts, so they include late completions.
+  // Every count is of mandatory steps: an optional step has no SLA.
   stepMetrics: {
     totalSteps: number;
     completed: number;
@@ -65,6 +66,8 @@ export interface ComplianceSummary {
     slaUnjudged: number;
     completedOnTime: number;
     completedLate: number;
+    /** Optional steps recorded. The counts above are of mandatory steps only; absent from older APIs. */
+    optionalRecorded?: number;
   };
   deviationCount: number;
   deviationBreakdown: {
@@ -279,6 +282,7 @@ export interface PatientDeviation {
   stepName?: string;
   deviationType: DeviationType;
   detectedAt: string;
+  occurredAt?: string;   // clinical occurrence date, as the Deviations page's Occurred column
   metadata?: {
     completedActionId?: string;
     incompletePrerequisites?: string[];
