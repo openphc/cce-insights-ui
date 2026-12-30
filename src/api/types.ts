@@ -62,6 +62,8 @@ export interface ComplianceSummary {
     slaUnjudged: number;
     completedOnTime: number;
     completedLate: number;
+    /** Optional steps recorded. The counts above are of mandatory steps only; absent from older APIs. */
+    optionalRecorded?: number;
   };
   deviationCount: number;
   deviationBreakdown: {
@@ -291,6 +293,7 @@ export interface PatientDeviation {
   stepName?: string;
   deviationType: DeviationType;
   detectedAt: string;
+  occurredAt?: string;   // clinical occurrence date, as the Deviations page's Occurred column
   metadata?: {
     completedActionId?: string;
     incompletePrerequisites?: string[];

@@ -51,6 +51,35 @@ function measureOf(step: StepRow, inGroup: boolean) {
   };
 }
 
+/**
+ * Only a mandatory step ("must") has an SLA and is expected of every patient. Any other step,
+ * optional ("could") or with no requiredBehavior, gets a step instance only when it is recorded, so
+ * its rate would always read 100%. It shows how often it was recorded instead: no rate, no bar.
+ */
+const isOptional = (step: StepRow) => step.requiredBehavior !== 'must';
+
+/**
+ * How often an optional step was recorded: its completed step instances and its patients, always both.
+ * Each event for a step makes a step instance of its own (the matcher completes an open instance, and
+ * with none open creates one), so a second event for the same patient is a second time.
+ */
+function recordedOf(step: StepRow): string {
+  const times = step.completedStepInstanceCount ?? step.completedCount;
+  const patients = step.completedCount;
+  return `Recorded ${formatNumber(times)} ${times === 1 ? 'time' : 'times'} · ${formatNumber(patients)} ${patients === 1 ? 'patient' : 'patients'}`;
+}
+
+function OptionalTag() {
+  return (
+    <span
+      className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500"
+      title="Optional step: it has no SLA, so it shows how often it was recorded, not a compliance rate."
+    >
+      Optional
+    </span>
+  );
+}
+
 /** A step group's own figures: how often it opened, for how many patients, and how often it was completed. */
 function GroupSummary({ metric }: { metric: GroupMetric | undefined }) {
   if (!metric) return <span className="text-[11px] font-medium text-gray-400">step group</span>;
@@ -124,6 +153,24 @@ function WorkflowChildren({
                       {child.group
                         ? <GroupSummary metric={context.groupMetrics.get(child.actionId)} />
                         : <span className="text-[11px] font-medium text-gray-400">sub-actions only</span>}
+                    </div>
+                    {nested}
+                  </div>
+                </div>
+              );
+            }
+
+            if (isOptional(child.step!)) {
+              return (
+                <div key={child.actionId} className="relative py-1.5 pl-5" data-testid={`workflow-${child.actionId}`}>
+                  {/* Hollow dot: an optional step has no rate to colour */}
+                  <div className="absolute left-[2px] top-[10px] h-[8px] w-[8px] rounded-full border-2 border-gray-300 bg-white" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-[11px] font-medium text-gray-500">
+                        {label} <OptionalTag />
+                      </p>
+                      <span className="text-[10px] text-gray-400">{recordedOf(child.step!)}</span>
                     </div>
                     {nested}
                   </div>
@@ -237,7 +284,7 @@ export default function ComplianceOverview() {
             </div>
 
             <div className="mt-1">
-              <h4 className="mb-3 text-xs font-semibold text-gray-500 uppercase">Transactions</h4>
+              <h4 className="mb-3 text-xs font-semibold text-gray-500 uppercase">Transactions · mandatory steps</h4>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {(() => {
                   // 2.0.0: completed / notStarted split steps by whether the work was recorded;
@@ -251,6 +298,7 @@ export default function ComplianceOverview() {
                   const missed = data.stepMetrics.missed ?? 0;
                   const unjudged = data.stepMetrics.slaUnjudged ?? 0;
                   const totalSteps = data.stepMetrics.totalSteps ?? 0;
+                  const optionalRecorded = data.stepMetrics.optionalRecorded ?? 0;
                   // Carry the current protocol selection forward to the Deviations page. (Facility
                   // no longer needs carrying — it's the same global filter on both pages now.)
                   const carry = new URLSearchParams();
@@ -258,15 +306,15 @@ export default function ComplianceOverview() {
                   const protoQ = carry.toString();
 
                   const tiles = [
-                    { key: 'total', label: 'Total Steps', value: totalSteps, denom: totalSteps, color: 'bg-gray-500', text: 'text-gray-800', bg: 'bg-gray-50', desc: 'Total applicable steps across all tracked patients.' },
+                    { key: 'total', label: 'Total Steps', value: totalSteps, denom: totalSteps, optionalRecorded, color: 'bg-gray-500', text: 'text-gray-800', bg: 'bg-gray-50', desc: 'Mandatory steps across all tracked patients. Optional steps have no SLA, so they are left out.' },
                     { key: 'completed', label: 'Completed', value: completed, denom: totalSteps, color: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50', sub: { onTime, late }, desc: 'Steps that have been completed (on time or late).' },
                     { key: 'notStarted', label: 'Not Started', value: notStarted, denom: totalSteps, color: 'bg-indigo-500', text: 'text-indigo-700', bg: 'bg-indigo-50', desc: 'Steps whose expected event has not been recorded yet, whether or not their due date has passed.' },
                     { key: 'overdue', label: 'Overdue', value: overdue, denom: totalSteps, color: 'bg-red-500', text: 'text-red-700', bg: 'bg-red-50', desc: 'Steps that passed their due date before being recorded — still outstanding, or completed late — and are not yet missed. Click to see the overdue deviations.', nav: `/deviations?type=OVERDUE${protoQ ? `&${protoQ}` : ''}` },
                     { key: 'missed', label: 'Missed', value: missed, denom: totalSteps, color: 'bg-rose-500', text: 'text-rose-700', bg: 'bg-rose-50', desc: 'Steps written off after the allowed window — never recorded, or recorded after the write-off. Click to see the missed deviations.', nav: `/deviations?type=MISSED${protoQ ? `&${protoQ}` : ''}` },
-                    { key: 'unjudged', label: 'Not Yet Judged', value: unjudged, denom: totalSteps, color: 'bg-gray-400', text: 'text-gray-700', bg: 'bg-gray-100', desc: 'Steps with no timeliness verdict yet — no deadline has fallen due. Optional steps have no deadline, so they stay here.' },
+                    { key: 'unjudged', label: 'Not Yet Judged', value: unjudged, denom: totalSteps, color: 'bg-gray-400', text: 'text-gray-700', bg: 'bg-gray-100', desc: 'Mandatory steps with no timeliness verdict yet — no deadline has fallen due.' },
                   ];
 
-                  return tiles.map(({ key, label, value, denom, color, text, bg, sub, desc, nav }) => {
+                  return tiles.map(({ key, label, value, denom, color, text, bg, sub, desc, nav, optionalRecorded: optional }) => {
                     const pct = Math.round((value / (denom || 1)) * 100);
                     return (
                       <div
@@ -301,6 +349,14 @@ export default function ComplianceOverview() {
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/60">
                           <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
                         </div>
+                        {!!optional && (
+                          <div
+                            className="mt-2 border-t border-gray-200 pt-2 text-[10px] font-medium text-gray-500"
+                            title="Optional steps have no SLA and are made only when recorded, so they are left out of these counts."
+                          >
+                            + {formatNumber(optional)} optional steps recorded
+                          </div>
+                        )}
                         {sub && (
                           <div className="mt-2 flex gap-3 border-t border-gray-200 pt-2">
                             <span className="text-[10px] text-blue-600 font-medium">On Time: {sub.onTime}</span>
@@ -319,6 +375,7 @@ export default function ComplianceOverview() {
               <div className="mt-6">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="text-xs font-semibold text-gray-500 uppercase">Service Workflow Compliance</h4>
+                  <span className="text-[11px] text-gray-400">Optional steps have no SLA: they show how often they were recorded.</span>
                 </div>
                 {(() => {
                   const order = actionOrder.data ?? [];
@@ -343,20 +400,25 @@ export default function ComplianceOverview() {
 
                       {tree.map((node) => {
                         const label = labelOf(node.actionId);
-                        const measure = node.step ? measureOf(node.step, isInAGroup(node.actionId, order)) : null;
+                        const optional = !!node.step && !node.synthetic && !node.group && isOptional(node.step);
+                        const measure = node.step && !optional ? measureOf(node.step, isInAGroup(node.actionId, order)) : null;
                         const colors = rateColors(measure?.pct ?? 0);
                         const missing = measure ? Math.max(measure.total - measure.done, 0) : 0;
 
                         return (
                           <div key={node.actionId} className="relative pl-10 pb-4" data-testid={`workflow-${node.actionId}`}>
                             {/* Timeline dot - bold & bright (grey for a synthetic grouping) */}
-                            <div className={`absolute left-1.5 top-5 h-4 w-4 rounded-full ${node.synthetic ? 'bg-gray-300' : colors.bar} shadow-md z-10 ring-3 ring-white`} />
+                            <div className={`absolute left-1.5 top-5 h-4 w-4 rounded-full ${optional ? 'border-[3px] border-gray-300 bg-white' : node.synthetic ? 'bg-gray-300' : colors.bar} shadow-md z-10 ring-3 ring-white`} />
 
                             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                               {/* Header row */}
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h5 className="text-sm font-bold text-gray-900">{label}</h5>
-                                {node.group ? (
+                                <h5 className={`flex items-center gap-2 text-sm font-bold ${optional ? 'text-gray-600' : 'text-gray-900'}`}>
+                                  {label} {optional && <OptionalTag />}
+                                </h5>
+                                {optional ? (
+                                  <span className="text-xs text-gray-500">{recordedOf(node.step!)}</span>
+                                ) : node.group ? (
                                   <GroupSummary metric={context.groupMetrics.get(node.actionId)} />
                                 ) : node.synthetic ? (
                                   <span className="text-[11px] font-medium text-gray-400">sub-actions only</span>

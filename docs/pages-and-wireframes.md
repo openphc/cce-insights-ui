@@ -181,7 +181,7 @@ Notes:
 │         │  │   248    │ │   180    │ │     68       │ │              │     │
 │         │  └──────────┘ └──────────┘ └──────────────┘ └──────────────┘     │
 │         │                                                                    │
-│         │  ┌─ Transactions ───────────────────────────────────────────────┐ │
+│         │  ┌─ Transactions · mandatory steps ─────────────────────────────┐ │
 │         │  │ Total Steps │ Completed │ Not Started │ Overdue │ Missed │ Not Yet Judged │
 │         │  └──────────────────────────────────────────────────────────────┘ │
 │         │                                                                    │
@@ -229,6 +229,12 @@ Notes:
 > container** ("sub-actions only", no bar of its own) so the sub-action is still visible — previously
 > the whole section rendered blank. Every level above a step with data is synthesized the same way.
 
+**Transactions cards count mandatory steps only** (`stepMetrics`, whose counts the service takes
+from `required_behavior = 'must'` steps). An optional step has no SLA and is made only when recorded,
+so it would always read Completed and Not Yet Judged. The header reads "Transactions · mandatory
+steps". The Total Steps card has "+ N optional steps recorded" under its bar, from
+`stepMetrics.optionalRecorded`, shown only when N > 0 (as Completed has On Time / Late).
+
 **Step groups in the Service Workflow Compliance tree.** A step group, such as a visit, has no step
 data of its own. It is always a container (`group: true` in the action order):
 - A group inside a group, such as a consultation inside a visit, is nested inside it. It is not shown
@@ -242,6 +248,15 @@ data of its own. It is always a container (`group: true` in the action order):
   expected (`completedStepInstanceCount / stepInstanceCount`), with its patients alongside:
   `30/150 times · 21/105 patients`. A step outside every group is measured per patient:
   `50/50 patients`. Every count shows its unit.
+- **Optional steps.** Only a mandatory step (`requiredBehavior: must`) has an SLA and is expected of
+  every patient. Any other step, `could` or with no `requiredBehavior`, gets a step instance only
+  when it is recorded, so a rate would always read 100%. It shows an **Optional** tag, a hollow grey
+  dot and how often it was recorded, in and outside a group alike: its completed step instances and
+  its patients, `Recorded 60 times · 43 patients` (`1 time · 1 patient` in the singular). Each event
+  for a step makes a step instance of its own (the matcher completes an open instance of the step, and
+  with none open creates one), so a second event for the same patient is a second time. It has no
+  rate, no bar and no "missing". The section header says "Optional steps have no SLA: they show how
+  often they were recorded."
 
 Example, the Rwanda outpatient protocol:
 
@@ -255,14 +270,14 @@ Example, the Rwanda outpatient protocol:
     ○ Clinical Consultation  step group · 120 opened for 83 patients · 75% completed (90/120)
         STEPS (7)
         ● Clinical Consultation       83%  100/120 times · 73/83 patients
-        ● Chief Complaints           100%  60/60 times · 43/43 patients
+        ○ Chief Complaints  Optional     Recorded 60 times · 43 patients
         ● History of Present Illness 100%  12/12 times · 9/9 patients
         ● Laboratory Order           100%  40/40 times · 31/31 patients
             SUB-ACTIONS (1)
             ● Laboratory Results      56%  14/25 times · 12/20 patients
         ● Clinical Diagnosis          32%  38/118 times · 27/82 patients
-        ● Treatment Prescription     100%  30/30 times · 23/23 patients
-        ● Referral                   100%  18/18 times · 15/15 patients
+        ○ Treatment Prescription  Optional  Recorded 30 times · 23 patients
+        ○ Referral  Optional             Recorded 18 times · 15 patients
 ```
 
 A step with no step instances in the range is left out, as Laboratory Results would be until one is

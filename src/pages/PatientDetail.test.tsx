@@ -174,7 +174,7 @@ describe('PatientDetail — step groups in the Protocol Journey', () => {
     deviations.push({
       deviationId: 'd1', protocolInstanceId: 'pi-1', protocolCanonical: 'http://x/PlanDefinition/visits|1.0',
       stepInstanceId: 'b0', actionId: 'bp', stepName: 'Blood Pressure', deviationType: 'OVERDUE',
-      detectedAt: '2026-11-03T09:00:00Z', description: 'Blood Pressure was late',
+      detectedAt: '2026-11-05T09:00:00Z', occurredAt: '2026-11-03T09:00:00Z', description: 'Blood Pressure was late',
       groupPath: [{ groupActionId: 'visit', groupName: 'Visit', groupInstanceId: 'g0', number: 1, openedAt: '2026-11-02T09:00:00Z' }],
     });
     renderPage();
@@ -183,6 +183,9 @@ describe('PatientDetail — step groups in the Protocol Journey', () => {
       '#1 · Nov 2, 2026 · Completed · 2/2 steps · has a deviation');
     const card = screen.getByText('Blood Pressure was late').parentElement!;
     expect(within(card).getByText(/In Visit #1 \(Nov 2, 2026\)/)).toBeInTheDocument();
+    // When it happened, not when CCE flagged it.
+    expect(within(card).getByText('Occurred: Nov 3, 2026')).toBeInTheDocument();
+    expect(within(card).queryByText(/Detected/)).not.toBeInTheDocument();
 
     // Visit #2 is shown; the deviation is in visit #1.
     fireEvent.click(within(card).getByText('· Show this visit'));

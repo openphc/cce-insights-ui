@@ -332,6 +332,7 @@ export interface PatientDeviation {
   stepName?: string;
   deviationType: DeviationType;
   detectedAt: string;
+  occurredAt: string;   // when it happened, in clinical time: the patient page shows this
   description?: string;
   metadata?: {
     completedActionId?: string;
