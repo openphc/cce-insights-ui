@@ -150,7 +150,7 @@ of its facilities, each once. A patient with no steps yet shows Steps `0/0`.
 │         │  │   248    │ │   72%    │ │   180    │ │    270       │         │
 │         │  └──────────┘ └──────────┘ └──────────┘ └──────────────┘         │
 │         │                                                                    │
-│         │  ┌─ Transactions ───────────────────────────────────────────────┐ │
+│         │  ┌─ Transactions · mandatory steps ─────────────────────────────┐ │
 │         │  │ Total Steps │ Completed │ Not Started │ Overdue │ Missed │ Not Yet Judged │
 │         │  └──────────────────────────────────────────────────────────────┘ │
 │         │                                                                    │
@@ -197,6 +197,12 @@ of its facilities, each once. A patient with no steps yet shows Steps `0/0`.
 | Click patient row | Navigate to `/compliance/patients/{patientId}` |
 | Switch compliance filter tabs | Re-query patient list with `status` parameter |
 
+**Transactions cards count mandatory steps only** (`stepMetrics`, whose counts the service takes
+from `required_behavior = 'must'` steps). An optional step has no SLA and is made only when recorded,
+so it would always read Completed and Not Yet Judged. The header reads "Transactions · mandatory
+steps". The Total Steps card has "+ N optional steps recorded" under its bar, from
+`stepMetrics.optionalRecorded`, shown only when N > 0 (as Completed has On Time / Late).
+
 **Step groups in the Service Workflow Compliance tree** (`buildWorkflowTree`). A step group, such as
 a visit, has no step data of its own. It shows as a container (`group: true` in the action order)
 whenever a step inside it, at any depth, has data:
@@ -215,6 +221,15 @@ whenever a step inside it, at any depth, has data:
   shows its unit.
 - A step with no data is still left out. A step below it hangs on its nearest shown ancestor: a step
   with data, or a group. A protocol without groups, such as Kenya SHA, shows as before.
+- **Optional steps.** Only a mandatory step (`requiredBehavior: must`) has an SLA and is expected of
+  every patient. Any other step, `could` or with no `requiredBehavior`, gets a step instance only
+  when it is recorded, so a rate would always read 100%. It shows an **Optional** tag, a hollow grey
+  dot and how often it was recorded, in and outside a group alike: its completed step instances and
+  its patients, `Recorded 60 times · 43 patients` (`1 time · 1 patient` in the singular). Each event
+  for a step makes a step instance of its own (the matcher completes an open instance of the step, and
+  with none open creates one), so a second event for the same patient is a second time. The patient's
+  timeline shows such a step as "2 events". It has no rate, no bar and no "missing". The section header says
+  "Optional steps have no SLA: they show how often they were recorded."
 
 Example, the Rwanda outpatient protocol:
 
@@ -228,7 +243,7 @@ Example, the Rwanda outpatient protocol:
     ○ Clinical Consultation  step group · 120 opened for 83 patients · 75% completed (90/120)
         STEPS (8)
         ● Clinical Consultation      83%  100/120 times · 73/83 patients
-        ● Chief Complaints          100%  60/60 times · 43/43 patients
+        ○ Chief Complaints  Optional     Recorded 60 times · 43 patients
         ● History of Present Illness 100% 12/12 times · 9/9 patients
         ● Laboratory Order          100%  40/40 times · 31/31 patients
             ● Laboratory Results     56%  14/25 times · 12/20 patients
@@ -411,7 +426,7 @@ The page shows the patient's full record, and says so under the title; the filte
 │         │  │  ● Jan 15  Enrolled in ANC v2.1   │ │ ⚠ OVERDUE              │ │
 │         │  │                                   │ │ anc-visit-2             │ │
 │         │  │  ● Jan 20  🟢 anc-visit-1         │ │ 5 days overdue         │ │
-│         │  │    Completed ON_TIME              │ │ Detected: Feb 20       │ │
+│         │  │    Completed ON_TIME              │ │ Occurred: Feb 20       │ │
 │         │  │    Source: ebuzima/kigali-south    │ │                         │ │
 │         │  │                                   │ └─────────────────────────┘ │
 │         │  │  ● Feb 15  🟠 anc-visit-2         │                            │
@@ -564,9 +579,9 @@ never for an optional step) shows no timeliness badge. 1.x's `EARLY` has no 2.0.
 │         │  └────────────────────────────────┘ └───────────────────────────┘ │
 │         │                                                                    │
 │         │  ┌─ Deviation List ──────────────────────────────────────────────┐ │
-│         │  │ Type: [All ▼]  Protocol: [All ▼]  Sort: [Detected ▼ desc]   │ │
+│         │  │ Type: [All ▼]  Protocol: [All ▼]  Sort: [Occurred ▼ desc]   │ │
 │         │  │                                                               │ │
-│         │  │ Patient          │ Action     │ Type    │ Facility │ Detected │ │
+│         │  │ Patient          │ Action     │ Type    │ Facility │ Occurred │ │
 │         │  │ 260225-0002-5501 │ anc-visit-2│ OVERDUE │ 0002     │ Feb 20   │ │
 │         │  │ 260310-0008-4421 │ lab-result │ MISSED  │ 0008     │ Feb 22   │ │
 │         │  │                               ◀ 1 of 3 ▶                     │ │

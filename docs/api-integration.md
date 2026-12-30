@@ -302,6 +302,7 @@ export interface PatientDeviation {
   stepInstanceId: string;
   deviationType: DeviationType;
   detectedAt: string;
+  occurredAt: string;   // when it happened, in clinical time: the patient page shows this
 }
 
 export type DeviationType = 'OVERDUE' | 'MISSED';

@@ -258,8 +258,7 @@ export default function Deviations() {
                     <th className="pb-2 pr-4"><HeaderWithInfo label="Visit" info={COLUMN_INFO.deviationList.visit} /></th>
                     <th className="pb-2 pr-4"><HeaderWithInfo label="Type" info={COLUMN_INFO.deviationList.type} /></th>
                     <th className="pb-2 pr-4"><HeaderWithInfo label="Facility" info={COLUMN_INFO.deviationList.facility} /></th>
-                    <th className="pb-2 pr-4"><HeaderWithInfo label="Occurred" info={COLUMN_INFO.deviationList.occurred} /></th>
-                    <th className="pb-2"><HeaderWithInfo label="Detected" info={COLUMN_INFO.deviationList.detected} /></th>
+                    <th className="pb-2"><HeaderWithInfo label="Occurred" info={COLUMN_INFO.deviationList.occurred} /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -285,8 +284,7 @@ export default function Deviations() {
                       <td className="py-2 pr-4 text-gray-600">
                         <FacilityName facilityId={d.facilityId} facilityName={getFacilityName(d.facilityId)} showId={isDuplicateName(getFacilityName(d.facilityId))} />
                       </td>
-                      <td className="py-2 pr-4 text-gray-600">{formatDate(d.occurredAt)}</td>
-                      <td className="py-2 text-gray-600">{formatDate(d.detectedAt)}</td>
+                      <td className="py-2 text-gray-600">{formatDate(d.occurredAt)}</td>
                     </tr>
                   ))}
                 </tbody>
